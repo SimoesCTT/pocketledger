@@ -130,15 +130,15 @@ internal fun BusinessScreen(
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { newDoc(DocKind.INVOICE) }, modifier = Modifier.weight(1f)) { Text("New invoice") }
-                OutlinedButton(onClick = { newDoc(DocKind.QUOTE) }, modifier = Modifier.weight(1f)) { Text("New quote") }
-                OutlinedButton(onClick = { newDoc(DocKind.RECEIPT) }, modifier = Modifier.weight(1f)) { Text("Receipt") }
+                Button(onClick = { newDoc(DocKind.INVOICE) }, modifier = Modifier.weight(1f)) { Text("Invoice", maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { newDoc(DocKind.QUOTE) }, modifier = Modifier.weight(1f)) { Text("Quote", maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { newDoc(DocKind.RECEIPT) }, modifier = Modifier.weight(1f)) { Text("Receipt", maxLines = 1, softWrap = false) }
             }
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All", "Invoices", "Quotes", "Receipts").forEach { option ->
-                    FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option) })
+                    FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, maxLines = 1, softWrap = false) })
                 }
             }
         }
@@ -309,7 +309,7 @@ internal fun BusinessScreen(
                     listOf("PayNow", "Bank transfer", "Cash", "Card", "Other").chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { option ->
-                                FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option) })
+                                FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option, maxLines = 1, softWrap = false) })
                             }
                         }
                     }
