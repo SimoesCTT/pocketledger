@@ -1,5 +1,6 @@
 package com.simoesctt.pocketledger
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -30,6 +32,13 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -41,6 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -59,18 +71,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Overview"), TRANSACTIONS("Activity"), BUDGETS("Budgets"), SETTINGS("Settings") }
+private enum class Tab(val label: String) { HOME("Overview"), TRANSACTIONS("Activity"), BUDGETS("Budgets"), RECURRING("Recurring"), BUSINESS("Business"), SETTINGS("Settings") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
     val entries by vm.entries.collectAsState()
     val budgets by vm.budgets.collectAsState()
+    val recurring by vm.recurring.collectAsState()
+    val clients by vm.clients.collectAsState()
+    val businessDocs by vm.businessDocs.collectAsState()
+    val contracts by vm.contracts.collectAsState()
+    val profile by vm.profile.collectAsState()
+    var pendingPdfLines by remember { mutableStateOf<List<String>>(emptyList()) }
     val currency by vm.currency.collectAsState()
     val message by vm.message.collectAsState()
     var tab by remember { mutableStateOf(Tab.HOME) }
     var editor by remember { mutableStateOf<LedgerEntry?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var showScanChooser by remember { mutableStateOf(false) }
+    var showPasteReceipt by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
+    var recurringEditor by remember { mutableStateOf<RecurringRule?>(null) }
+    var showRecurringEditor by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -88,6 +112,75 @@ private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
         }.onSuccess { vm.importCsv(it) }.onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Import failed") } }
     }
 
+    fun handleReceiptText(text: String) {
+        val draft = ReceiptParser.parse(text)
+        editor = draft.toEntry()
+        showEditor = true
+        scope.launch {
+            snackbar.showSnackbar(
+                if (draft.amountMinor != null) "Receipt scanned: ${draft.title} · ${Money.format(draft.amountMinor, currency)} — check and save"
+                else "Receipt scanned — enter the amount and save"
+            )
+        }
+    }
+    fun runOcr(uri: Uri, deleteAfter: File? = null) {
+        scanning = true
+        ReceiptOcr.recognise(context, uri) { result ->
+            scanning = false
+            deleteAfter?.delete()
+            result.onSuccess { handleReceiptText(it) }
+                .onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Receipt scan failed") } }
+        }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) runOcr(uri)
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success: Boolean ->
+        val file = cameraFile
+        if (success && file != null) {
+            runOcr(FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file), deleteAfter = file)
+        } else {
+            file?.delete()
+            if (!success) scope.launch { snackbar.showSnackbar("Camera cancelled") }
+        }
+        cameraFile = null
+    }
+    val monthCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(vm.exportMonthCsv(YearMonth.now())) }
+                ?: error("Could not open the selected destination")
+        }.onSuccess { scope.launch { snackbar.showSnackbar("Monthly CSV export complete") } }
+            .onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Export failed") } }
+    }
+    val jsonExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(vm.exportJson()) }
+                ?: error("Could not open the selected destination")
+        }.onSuccess { scope.launch { snackbar.showSnackbar("JSON backup exported") } }
+            .onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Export failed") } }
+    }
+    val jsonImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Could not read selected file")
+        }.onSuccess { vm.importJson(it) }.onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Import failed") } }
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val bytes = PdfReport.render(vm.reportLines(YearMonth.now()))
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: error("Could not open the selected destination")
+        }.onSuccess { scope.launch { snackbar.showSnackbar("PDF report exported") } }
+            .onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Export failed") } }
+    }
+
+    val businessPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(PdfReport.render(pendingPdfLines)) }
+                ?: error("Could not open the selected destination")
+        }.onSuccess { scope.launch { snackbar.showSnackbar("PDF exported") } }
+            .onFailure { scope.launch { snackbar.showSnackbar(it.message ?: "Export failed") } }
+    }
+
     LaunchedEffect(message) {
         message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
@@ -103,7 +196,11 @@ private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
                     }
                 },
                 actions = {
-                    if (tab == Tab.TRANSACTIONS) Icon(Icons.Default.ReceiptLong, contentDescription = null, modifier = Modifier.padding(end = 18.dp), tint = MaterialTheme.colorScheme.primary)
+                    if (tab == Tab.HOME || tab == Tab.TRANSACTIONS) {
+                        IconButton(onClick = { showScanChooser = true }) {
+                            Icon(Icons.Default.PhotoCamera, contentDescription = "Scan receipt", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
@@ -116,6 +213,8 @@ private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
                         Tab.HOME -> Icons.Default.Home
                         Tab.TRANSACTIONS -> Icons.Default.ReceiptLong
                         Tab.BUDGETS -> Icons.Default.BarChart
+                        Tab.RECURRING -> Icons.Default.Repeat
+                        Tab.BUSINESS -> Icons.Default.BusinessCenter
                         Tab.SETTINGS -> Icons.Default.Settings
                     }
                     NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(icon, contentDescription = item.label) }, label = { Text(item.label) })
@@ -123,17 +222,54 @@ private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
             }
         },
         floatingActionButton = {
-            if (tab == Tab.HOME || tab == Tab.TRANSACTIONS) {
-                ExtendedFloatingActionButton(onClick = { editor = null; showEditor = true }, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add transaction") })
+            when (tab) {
+                Tab.HOME, Tab.TRANSACTIONS -> ExtendedFloatingActionButton(
+                    onClick = { editor = null; showEditor = true },
+                    icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add transaction") }
+                )
+                Tab.RECURRING -> ExtendedFloatingActionButton(
+                    onClick = { recurringEditor = null; showRecurringEditor = true },
+                    icon = { Icon(Icons.Default.Add, null) }, text = { Text("Add recurring") }
+                )
+                else -> {}
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.HOME -> DashboardScreen(entries, budgets, currency, onAdd = { editor = null; showEditor = true }, onSeeAll = { tab = Tab.TRANSACTIONS }, onEdit = { editor = it; showEditor = true })
+                Tab.HOME -> DashboardScreen(entries, budgets, currency, onAdd = { editor = null; showEditor = true }, onScan = { showScanChooser = true }, onSeeAll = { tab = Tab.TRANSACTIONS }, onEdit = { editor = it; showEditor = true })
                 Tab.TRANSACTIONS -> TransactionsScreen(entries, currency, onEdit = { editor = it; showEditor = true }, onDelete = vm::delete, onDuplicate = vm::duplicate)
                 Tab.BUDGETS -> BudgetsScreen(budgets, entries, currency, onSave = vm::saveBudget, onDeleteBudget = vm::deleteBudget)
-                Tab.SETTINGS -> SettingsScreen(currency, onCurrency = vm::setCurrency, onExport = { exportLauncher.launch("pocketledger-${LocalDate.now()}.csv") }, onImport = { importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv")) })
+                Tab.RECURRING -> RecurringScreen(
+                    recurring, currency,
+                    onAdd = { recurringEditor = null; showRecurringEditor = true },
+                    onEdit = { recurringEditor = it; showRecurringEditor = true },
+                    onDelete = vm::deleteRecurring, onToggle = vm::toggleRecurring
+                )
+                Tab.BUSINESS -> BusinessScreen(
+                    clients = clients, docs = businessDocs, contracts = contracts, profile = profile, currency = currency,
+                    onSaveProfile = vm::saveProfile,
+                    onSaveClient = vm::saveClient, onDeleteClient = vm::deleteClient,
+                    onSaveDoc = vm::saveBusinessDoc, onDeleteDoc = vm::deleteBusinessDoc,
+                    onConvertQuote = vm::convertQuoteToInvoice, onIssueReceipt = vm::issueReceipt,
+                    onSaveContract = vm::saveContract, onDeleteContract = vm::deleteContract,
+                    onExportPdf = { lines, filename -> pendingPdfLines = lines; businessPdfLauncher.launch(filename) },
+                    onShareText = { text, title ->
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, title); putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        context.startActivity(Intent.createChooser(intent, title))
+                    }
+                )
+                Tab.SETTINGS -> SettingsScreen(
+                    currency, onCurrency = vm::setCurrency,
+                    onExport = { exportLauncher.launch("pocketledger-${LocalDate.now()}.csv") },
+                    onExportMonth = { monthCsvLauncher.launch("pocketledger-${YearMonth.now()}.csv") },
+                    onImport = { importLauncher.launch(arrayOf("text/*", "text/csv", "application/csv")) },
+                    onExportJson = { jsonExportLauncher.launch("pocketledger-backup-${LocalDate.now()}.json") },
+                    onImportJson = { jsonImportLauncher.launch(arrayOf("application/json", "text/*")) },
+                    onExportPdf = { pdfLauncher.launch("pocketledger-report-${YearMonth.now()}.pdf") }
+                )
             }
         }
     }
@@ -141,10 +277,64 @@ private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
     if (showEditor) {
         TransactionDialog(initial = editor, currency = currency, onDismiss = { showEditor = false }, onSave = { vm.save(it); showEditor = false })
     }
+    if (showRecurringEditor) {
+        RecurringDialog(initial = recurringEditor, currency = currency, onDismiss = { showRecurringEditor = false },
+            onSave = { vm.saveRecurring(it); showRecurringEditor = false })
+    }
+    if (showScanChooser) {
+        AlertDialog(
+            onDismissRequest = { showScanChooser = false },
+            title = { Text("Scan receipt", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("OCR runs on this phone. The photo is never uploaded and the camera copy is deleted after scanning.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = {
+                        showScanChooser = false
+                        val file = ReceiptOcr.newReceiptFile(context)
+                        cameraFile = file
+                        cameraLauncher.launch(FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text("Take photo")
+                    }
+                    OutlinedButton(onClick = { showScanChooser = false; galleryLauncher.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("Choose from gallery")
+                    }
+                    OutlinedButton(onClick = { showScanChooser = false; showPasteReceipt = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Paste receipt text")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showScanChooser = false }) { Text("Cancel") } }
+        )
+    }
+    if (showPasteReceipt) {
+        var pasted by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPasteReceipt = false },
+            title = { Text("Paste receipt text", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(value = pasted, onValueChange = { pasted = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                    placeholder = { Text("SHOP NAME\nItem 4.50\nTOTAL 4.50") })
+            },
+            confirmButton = {
+                Button(onClick = { showPasteReceipt = false; handleReceiptText(pasted) }, enabled = pasted.isNotBlank()) { Text("Parse receipt") }
+            },
+            dismissButton = { TextButton(onClick = { showPasteReceipt = false }) { Text("Cancel") } }
+        )
+    }
+    if (scanning) {
+        AlertDialog(onDismissRequest = {}, title = { Text("Scanning receipt…") },
+            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                CircularProgressIndicator(); Text("Reading text on-device")
+            } },
+            confirmButton = {})
+    }
 }
 
 @Composable
-private fun DashboardScreen(entries: List<LedgerEntry>, budgets: List<CategoryBudget>, currency: String, onAdd: () -> Unit, onSeeAll: () -> Unit, onEdit: (LedgerEntry) -> Unit) {
+private fun DashboardScreen(entries: List<LedgerEntry>, budgets: List<CategoryBudget>, currency: String, onAdd: () -> Unit, onScan: () -> Unit, onSeeAll: () -> Unit, onEdit: (LedgerEntry) -> Unit) {
     var month by remember { mutableStateOf(YearMonth.now()) }
     val monthEntries = entries.filter { YearMonth.from(it.date) == month }
     val income = monthEntries.filter { it.type == EntryType.INCOME }.sumOf { it.amountMinor }
@@ -176,7 +366,11 @@ private fun DashboardScreen(entries: List<LedgerEntry>, budgets: List<CategoryBu
                 }
             }
         }
+        item { ScanReceiptCard(onScan) }
         item { InsightsCard(entries, month, currency) }
+        item { CategoryDonutCard(entries, month, currency) }
+        item { IncomeExpenseChart(entries, currency) }
+        item { DailySpendChart(entries, month, currency) }
         item { AccountsCard(entries, currency) }
         item { SpendingTrend(entries, currency) }
         item { CategoryBreakdown(monthEntries, currency, budgets) }
@@ -404,7 +598,7 @@ private fun BudgetsScreen(budgets: List<CategoryBudget>, entries: List<LedgerEnt
 }
 
 @Composable
-private fun SettingsScreen(currency: String, onCurrency: (String) -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+private fun SettingsScreen(currency: String, onCurrency: (String) -> Unit, onExport: () -> Unit, onExportMonth: () -> Unit, onImport: () -> Unit, onExportJson: () -> Unit, onImportJson: () -> Unit, onExportPdf: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val currencies = listOf("SGD", "USD", "EUR", "GBP", "AUD", "INR", "JPY")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -425,18 +619,305 @@ private fun SettingsScreen(currency: String, onCurrency: (String) -> Unit, onExp
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Data & backup", fontWeight = FontWeight.SemiBold)
                 Text("Your ledger is stored locally on this device. Export a CSV backup regularly if you want a portable copy.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export transactions to CSV") }
+                OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export all transactions to CSV") }
+                OutlinedButton(onClick = onExportMonth, modifier = Modifier.fillMaxWidth()) { Text("Export this month to CSV") }
                 OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import transactions from CSV") }
+                OutlinedButton(onClick = onExportJson, modifier = Modifier.fillMaxWidth()) { Text("Export full backup (JSON)") }
+                OutlinedButton(onClick = onImportJson, modifier = Modifier.fillMaxWidth()) { Text("Import full backup (JSON)") }
+                Button(onClick = onExportPdf, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("Export this month as PDF report")
+                }
+                Text("JSON backup includes transactions, budgets and recurring rules. PDF report covers this month: totals, categories, budgets, accounts and every transaction.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("About PocketLedger", fontWeight = FontWeight.SemiBold)
-                Text("Version 1.2.0", style = MaterialTheme.typography.bodySmall)
+                Text("Version 1.3.0 — receipt scanner, recurring, charts, invoicer, contracts", style = MaterialTheme.typography.bodySmall)
                 Text("Private by design · Offline-first · No account required", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
+}
+
+private val chartColors = listOf(
+    Color(0xFF176B52), Color(0xFF4C8CBA), Color(0xFFB47B42), Color(0xFF8A70B5),
+    Color(0xFF3C9C9A), Color(0xFFB56A75), Color(0xFF7A8B3D), Color(0xFF5B6ABF)
+)
+
+@Composable
+private fun ScanReceiptCard(onScan: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE4F3EB)), shape = RoundedCornerShape(20.dp)) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Default.PhotoCamera, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Scan a receipt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Offline OCR fills in shop, total, date and category. You check before saving.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Button(onClick = onScan) { Text("Scan") }
+        }
+    }
+}
+
+@Composable
+private fun CategoryDonutCard(entries: List<LedgerEntry>, month: YearMonth, currency: String) {
+    val shares = ChartData.categoryShares(entries, month)
+    if (shares.isEmpty()) return
+    val total = shares.sumOf { it.amountMinor }
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.PieChart, null, tint = MaterialTheme.colorScheme.primary)
+                Text("Spending by category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(132.dp)) {
+                        val stroke = 26.dp.toPx()
+                        val inset = stroke / 2
+                        var start = -90f
+                        shares.forEachIndexed { index, share ->
+                            val sweep = share.fraction * 360f
+                            drawArc(
+                                color = chartColors[index % chartColors.size],
+                                startAngle = start, sweepAngle = sweep.coerceAtLeast(1f), useCenter = false,
+                                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                                style = Stroke(width = stroke, cap = StrokeCap.Butt)
+                            )
+                            start += sweep
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(Money.format(total, currency), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                        Text("spent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    shares.take(6).forEachIndexed { index, share ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(chartColors[index % chartColors.size]))
+                            Text(share.category, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text("${(share.fraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IncomeExpenseChart(entries: List<LedgerEntry>, currency: String) {
+    val flow = ChartData.monthlyFlow(entries)
+    val max = flow.maxOfOrNull { maxOf(it.incomeMinor, it.expenseMinor) }?.toFloat()?.coerceAtLeast(1f) ?: 1f
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Income vs expenses (6 months)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Canvas(Modifier.fillMaxWidth().height(118.dp)) {
+                val groupGap = 16.dp.toPx()
+                val groupWidth = (size.width - groupGap * (flow.size - 1)) / flow.size
+                val barWidth = groupWidth / 2 - 2.dp.toPx()
+                flow.forEachIndexed { index, monthFlow ->
+                    val x = index * (groupWidth + groupGap)
+                    val incomeH = (monthFlow.incomeMinor / max * size.height * .9f).coerceAtLeast(3.dp.toPx())
+                    val expenseH = (monthFlow.expenseMinor / max * size.height * .9f).coerceAtLeast(3.dp.toPx())
+                    drawRoundRect(Color(0xFF176B52), androidx.compose.ui.geometry.Offset(x, size.height - incomeH),
+                        androidx.compose.ui.geometry.Size(barWidth, incomeH), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                    drawRoundRect(Color(0xFFB34C3F), androidx.compose.ui.geometry.Offset(x + barWidth + 4.dp.toPx(), size.height - expenseH),
+                        androidx.compose.ui.geometry.Size(barWidth, expenseH), androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                flow.forEach { Text(it.month.month.name.take(3).lowercase().replaceFirstChar(Char::uppercase),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("■ Income", color = Color(0xFF176B52), style = MaterialTheme.typography.labelMedium)
+                Text("■ Expenses", color = Color(0xFFB34C3F), style = MaterialTheme.typography.labelMedium)
+                val net = flow.lastOrNull()?.netMinor ?: 0L
+                Text("Net this month: ${Money.format(net, currency)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailySpendChart(entries: List<LedgerEntry>, month: YearMonth, currency: String) {
+    val daily = ChartData.dailyExpenses(entries, month)
+    if (daily.all { it == 0L }) return
+    val max = daily.max().toFloat().coerceAtLeast(1f)
+    val peakDay = daily.indexOf(daily.max()) + 1
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Daily spending — ${month.format(DateTimeFormatter.ofPattern("MMMM"))}",
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Canvas(Modifier.fillMaxWidth().height(84.dp)) {
+                val gap = 2.dp.toPx()
+                val barWidth = (size.width - gap * (daily.size - 1)) / daily.size
+                daily.forEachIndexed { index, value ->
+                    val h = (value / max * size.height * .92f).coerceAtLeast(if (value > 0) 4.dp.toPx() else 1.5.dp.toPx())
+                    drawRoundRect(
+                        color = if (index + 1 == peakDay) Color(0xFFB47B42) else Color(0xFF9CC3AE),
+                        topLeft = androidx.compose.ui.geometry.Offset(index * (barWidth + gap), size.height - h),
+                        size = androidx.compose.ui.geometry.Size(barWidth, h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("1", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Peak: day $peakDay · ${Money.format(daily.max(), currency)}",
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                Text("${daily.size}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecurringScreen(
+    rules: List<RecurringRule>, currency: String,
+    onAdd: () -> Unit, onEdit: (RecurringRule) -> Unit,
+    onDelete: (Long) -> Unit, onToggle: (RecurringRule) -> Unit
+) {
+    var pendingDelete by remember { mutableStateOf<RecurringRule?>(null) }
+    val active = rules.filter { it.active }
+    val monthlyOut = active.filter { it.type == EntryType.EXPENSE }.sumOf { RecurringEngine.monthlyEquivalentMinor(it) }
+    val monthlyIn = active.filter { it.type == EntryType.INCOME }.sumOf { RecurringEngine.monthlyEquivalentMinor(it) }
+    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Recurring", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Rent, subscriptions, salary — posted automatically when due, even if the app was closed.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (rules.isNotEmpty()) item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("COMMITTED EVERY MONTH", color = Color.White.copy(alpha = .78f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(Money.format(monthlyOut, currency), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    if (monthlyIn > 0) Text("Recurring income: ${Money.format(monthlyIn, currency)} / month",
+                        color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (rules.isEmpty()) item {
+            EmptyState("No recurring rules yet", "Add rent, a subscription or your salary once and PocketLedger posts it on schedule.", onAdd = onAdd)
+        }
+        items(rules, key = { it.id }) { rule ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Default.Repeat, null, tint = if (rule.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(Modifier.weight(1f)) {
+                            Text(rule.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("${rule.category} · ${rule.account}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Text((if (rule.type == EntryType.INCOME) "+" else "−") + Money.format(rule.amountMinor, currency),
+                            fontWeight = FontWeight.Bold,
+                            color = if (rule.type == EntryType.INCOME) Color(0xFF176B52) else MaterialTheme.colorScheme.onSurface)
+                    }
+                    Text(
+                        if (rule.active) "${rule.frequency.name.lowercase().replaceFirstChar(Char::uppercase)} · next ${rule.nextDate.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy"))} · ≈ ${Money.format(RecurringEngine.monthlyEquivalentMinor(rule), currency)}/month"
+                        else "Paused · was due ${rule.nextDate}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onEdit(rule) }) {
+                            Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("Edit")
+                        }
+                        TextButton(onClick = { onToggle(rule) }) {
+                            Icon(if (rule.active) Icons.Default.Pause else Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp)); Text(if (rule.active) "Pause" else "Resume")
+                        }
+                        TextButton(onClick = { pendingDelete = rule }) {
+                            Icon(Icons.Default.Delete, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(5.dp)); Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(80.dp)) }
+    }
+    pendingDelete?.let { rule ->
+        AlertDialog(onDismissRequest = { pendingDelete = null }, title = { Text("Delete recurring rule?") },
+            text = { Text("${rule.title} will no longer post automatically. Transactions already posted stay in your ledger.") },
+            confirmButton = { TextButton(onClick = { onDelete(rule.id); pendingDelete = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecurringDialog(initial: RecurringRule?, currency: String, onDismiss: () -> Unit, onSave: (RecurringRule) -> Unit) {
+    var type by remember(initial?.id) { mutableStateOf(initial?.type ?: EntryType.EXPENSE) }
+    var title by remember(initial?.id) { mutableStateOf(initial?.title ?: "") }
+    var amount by remember(initial?.id) { mutableStateOf(initial?.amountMinor?.let { "%.2f".format(java.util.Locale.US, it / 100.0) } ?: "") }
+    var category by remember(initial?.id) { mutableStateOf(initial?.category ?: "Bills & utilities") }
+    var frequency by remember(initial?.id) { mutableStateOf(initial?.frequency ?: Frequency.MONTHLY) }
+    var nextDate by remember(initial?.id) { mutableStateOf(initial?.nextDate?.toString() ?: LocalDate.now().toString()) }
+    var account by remember(initial?.id) { mutableStateOf(initial?.account ?: "Main account") }
+    var note by remember(initial?.id) { mutableStateOf(initial?.note ?: "") }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val categories = if (type == EntryType.EXPENSE) expenseCategories else incomeCategories
+
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Add recurring" else "Edit recurring", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = type == EntryType.EXPENSE, onClick = { type = EntryType.EXPENSE; category = expenseCategories.first() }, label = { Text("Expense") }, modifier = Modifier.weight(1f))
+                    FilterChip(selected = type == EntryType.INCOME, onClick = { type = EntryType.INCOME; category = incomeCategories.first() }, label = { Text("Income") }, modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Description (e.g. Rent)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = amount, onValueChange = { amount = it; error = null }, label = { Text("Amount") }, prefix = { Text(Money.symbol(currency)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                Box {
+                    OutlinedTextField(value = category, onValueChange = {}, readOnly = true, label = { Text("Category") }, trailingIcon = { TextButton(onClick = { categoryExpanded = true }) { Text("Choose") } }, modifier = Modifier.fillMaxWidth())
+                    DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                        categories.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { category = item; categoryExpanded = false }) }
+                    }
+                }
+                Text("Repeats", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Frequency.entries.forEach { option ->
+                        FilterChip(selected = frequency == option, onClick = { frequency = option },
+                            label = { Text(option.name.lowercase().replaceFirstChar(Char::uppercase)) }, modifier = Modifier.weight(1f))
+                    }
+                }
+                OutlinedTextField(value = nextDate, onValueChange = { nextDate = it; error = null }, label = { Text("Next due date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("If the next due date is in the past, missed occurrences post immediately (up to 60). Monthly rules keep their day: 31 Jan → 28 Feb → 31 Mar.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = account, onValueChange = { account = it }, label = { Text("Account") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val minor = Money.parseMinor(amount)
+                val parsedDate = runCatching { LocalDate.parse(nextDate.trim()) }.getOrNull()
+                when {
+                    title.isBlank() -> error = "Enter a description."
+                    minor == null -> error = "Enter an amount greater than zero (up to 2 decimal places)."
+                    parsedDate == null -> error = "Enter a valid date in YYYY-MM-DD format."
+                    account.isBlank() -> error = "Enter an account name."
+                    else -> onSave(RecurringRule(
+                        id = initial?.id ?: 0, title = title.trim(), amountMinor = minor, type = type,
+                        category = category, account = account.trim(), note = note.trim(),
+                        frequency = frequency, nextDate = parsedDate, anchorDay = parsedDate.dayOfMonth,
+                        active = initial?.active ?: true
+                    ))
+                }
+            }) { Text("Save recurring") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
@@ -463,7 +944,7 @@ private fun TransactionDialog(initial: LedgerEntry?, currency: String, onDismiss
     var error by remember { mutableStateOf<String?>(null) }
     val categories = if (type == EntryType.EXPENSE) expenseCategories else incomeCategories
 
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null) "Add transaction" else "Edit transaction", fontWeight = FontWeight.Bold) },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (initial == null || initial.id == 0L) "Add transaction" else "Edit transaction", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

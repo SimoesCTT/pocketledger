@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+- Receipt scanner: offline on-device OCR (bundled ML Kit Latin model) from camera, gallery or pasted text; parses shop, total, date, category and line items into a draft expense you check before saving. No CAMERA or INTERNET permission; camera copy deleted after scanning.
+- Recurring transactions: weekly/monthly/yearly, automatic posting of due and missed occurrences (cap 60), anchor-day monthly handling, pause/resume, committed-per-month total.
+- Charts: category donut, 6-month income-vs-expenses bars, daily-spending bars with peak day.
+- Export: this-month CSV, full JSON backup + restore (transactions, budgets, recurring, currency), PDF monthly report.
+- Business suite: business profile with tax ID/rate, clients, quotations, tax invoices (line items, discount, tax-inclusive/exclusive, auto numbering, overdue), quote-to-invoice, issue numbered receipts with income recorded to the ledger, outstanding summary, contract template generator with signature recording, PDF/share for all documents.
+- Database schema v2 (recurring) and v3 (business) with in-place migrations; JSON backup covers business data.
+- Version code 4.
+
 ## 1.2.0
 
 - Insights: savings rate, average daily spend, largest expense.

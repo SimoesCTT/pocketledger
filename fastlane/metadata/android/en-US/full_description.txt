@@ -1,11 +1,17 @@
 PocketLedger is a private, offline-first personal finance tracker for Android.
 
+NEW in 1.3.0
+- Receipt scanner: photograph a receipt and on-device OCR fills in shop, total, date and category — no upload, no account
+- Recurring transactions: rent, subscriptions and salary post automatically when due
+- Charts: category donut, income vs expenses, daily spending
+- Business suite: clients, quotes, GST tax invoices, issue receipts, contracts
+- Export: monthly CSV, full JSON backup/restore, PDF monthly report
+
 Track income and expenses, set category budgets, and see where your money goes — monthly net, savings rate, average daily spend, largest expense, spending by category, six-month trend and all-time balance per account.
 
 - No account, no cloud, no analytics, no ads, no trackers
 - No INTERNET permission — your ledger never leaves your phone
-- Local SQLite storage, CSV export/import with duplicate protection
-- Duplicate regular transactions in one tap
+- Local SQLite storage; CSV/JSON export-import with duplicate protection
 - Display currency: SGD, USD, EUR, GBP, AUD, INR, JPY
 - Search, filters, month-by-month history
 

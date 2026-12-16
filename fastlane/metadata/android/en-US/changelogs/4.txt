@@ -1,0 +1,1 @@
+Receipt scanner with offline OCR, recurring transactions, charts, and a full business suite: clients, quotations, GST tax invoices, issued receipts, contracts, PDF/share. Monthly CSV, JSON backup/restore, PDF report. No account, no ads, no INTERNET permission.

@@ -1,8 +1,14 @@
 # PocketLedger
 
-**PocketLedger 1.2.0** is an offline-first personal finance tracker for Android. It is written in Kotlin with Jetpack Compose and stores ledger data in a local SQLite database. No account, cloud service, analytics SDK, advertising SDK, or network permission is required.
+**PocketLedger 1.3.0** is an offline-first personal finance tracker for Android. It is written in Kotlin with Jetpack Compose and stores ledger data in a local SQLite database. No account, cloud service, analytics SDK, advertising SDK, or network permission is required.
 
 ## Included in this release
+
+- **Receipt scanner (offline OCR)**: photograph a receipt with the system camera or pick one from the gallery; the bundled on-device ML Kit model reads it, and PocketLedger pre-fills shop, total, date, category and line items for you to check before saving. No CAMERA permission (the camera app captures), no upload, camera copy deleted after scanning. Paste-receipt-text fallback included.
+- **Recurring transactions**: weekly/monthly/yearly rules for rent, subscriptions and salary. Due occurrences post automatically when the app opens (missed ones included, capped at 60), monthly rules keep their anchor day (31 Jan → 28 Feb → 31 Mar), pause/resume/edit/delete, committed-per-month total.
+- **Charts**: category donut with percentages, income-vs-expenses grouped bars for 6 months, daily-spending bars for the selected month with peak day, plus the existing trend and category breakdown.
+- **Business suite**: business profile (name, address, UEN/GST tax ID, tax label/rate — Singapore GST 9% default, payment instructions, default terms); clients; quotations; **tax invoices** with line items, quantities, discount, tax-exclusive or tax-inclusive pricing, automatic INV/QUO/RCT numbering, due dates and overdue flagging; quote-to-invoice conversion; **issue receipts** (mark paid → numbered receipt PDF + income recorded in the ledger); outstanding/paid-this-month summary; **contracts** from a service-agreement template (scope, term, fees, IP, confidentiality, termination, liability cap, governing law, signature blocks, typed-name signature recording); PDF export and text share for every document.
+- **Export**: all-transactions CSV, this-month CSV, full JSON backup (transactions + budgets + recurring + currency) with JSON restore, and a this-month PDF report (totals, categories vs budgets, accounts, every transaction) generated offline.
 
 - Monthly overview: net position, income, expenses, recent activity, and a six-month spending trend.
 - Month-by-month dashboard navigation, including historical month review.
@@ -69,13 +75,13 @@ title,amount_minor,type,category,date,account,note
 
 - All ledger records and preferences are stored in the app's private SQLite database on the device.
 - The app declares no internet permission and includes no analytics, advertising, tracking, or remote sync code.
-- CSV export and import are explicit user-initiated actions using Android's system document picker.
+- CSV/JSON/PDF export and CSV/JSON import are explicit user-initiated actions using Android's system document picker. Receipt photos are read by the bundled on-device OCR model and are not transmitted or retained.
 - Changing the display currency does not convert historical amounts or perform foreign-exchange calculations. It changes only the currency label/symbol used for display. Set the currency before entering transactions in that currency.
 - CSV backups may contain sensitive financial information. Store and share them carefully.
 
 ## Known scope boundaries
 
-This release is a personal ledger, not a bank aggregator. It does not connect to bank accounts, automatically detect subscriptions, provide tax advice, calculate investment performance, sync between devices, or convert currencies. It does not require or collect personal identity information.
+This release is a personal ledger, not a bank aggregator. It does not connect to bank accounts, provide tax advice, calculate investment performance, sync between devices, or convert currencies. It does not require or collect personal identity information.
 
 ## Project structure
 
@@ -118,3 +124,12 @@ PocketLedger Source-Available Licence 1.0 — see [LICENSE](LICENSE). Individual
 - CSV import de-duplication with skipped-duplicate count.
 - Negative balances format correctly (e.g. -S$12.34).
 - Package renamed to `com.simoesctt.pocketledger`; version code 3.
+
+## 1.3.0 improvements
+
+- Offline receipt scanner (bundled ML Kit OCR, camera/gallery/paste) with total/date/category/line-item parsing.
+- Recurring transactions with automatic posting, anchor-day monthly rules and committed-per-month total.
+- Donut, income-vs-expense and daily-spending charts.
+- Monthly CSV, full JSON backup/restore, and PDF monthly report export.
+- Database v2/v3 migrations add recurring and business tables; existing ledgers upgrade in place. JSON backup includes clients, documents, contracts and business profile.
+- Version code 4.
