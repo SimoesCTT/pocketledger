@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Overview"), TRANSACTIONS("Activity"), BUDGETS("Budgets"), RECURRING("Recurring"), BUSINESS("Business"), SETTINGS("Settings") }
+private enum class Tab(val label: String) { HOME("Home"), TRANSACTIONS("Activity"), BUDGETS("Budgets"), RECURRING("Repeat"), BUSINESS("Business"), SETTINGS("Settings") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -217,7 +217,7 @@ private fun PocketLedgerApp(vm: LedgerViewModel = viewModel()) {
                         Tab.BUSINESS -> Icons.Default.BusinessCenter
                         Tab.SETTINGS -> Icons.Default.Settings
                     }
-                    NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(icon, contentDescription = item.label) }, label = { Text(item.label) })
+                    NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(icon, contentDescription = item.label) }, label = { Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) })
                 }
             }
         },
