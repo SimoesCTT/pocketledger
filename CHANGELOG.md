@@ -1,3 +1,6 @@
+## 1.3.2
+- Fix bottom navigation and business button text wrapping (single-line labels).
+
 # Changelog
 
 ## 1.3.1
