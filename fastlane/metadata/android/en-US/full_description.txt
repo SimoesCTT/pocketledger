@@ -1,0 +1,12 @@
+PocketLedger is a private, offline-first personal finance tracker for Android.
+
+Track income and expenses, set category budgets, and see where your money goes — monthly net, savings rate, average daily spend, largest expense, spending by category, six-month trend and all-time balance per account.
+
+- No account, no cloud, no analytics, no ads, no trackers
+- No INTERNET permission — your ledger never leaves your phone
+- Local SQLite storage, CSV export/import with duplicate protection
+- Duplicate regular transactions in one tap
+- Display currency: SGD, USD, EUR, GBP, AUD, INR, JPY
+- Search, filters, month-by-month history
+
+Your money, in focus. Private by design.
