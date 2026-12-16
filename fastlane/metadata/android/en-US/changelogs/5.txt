@@ -1,0 +1,1 @@
+Offline guarantee hardened: removed INTERNET permission added by the OCR library; smaller APK (ARM native libraries only).

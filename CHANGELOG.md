@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Removed INTERNET and ACCESS_NETWORK_STATE permissions that the bundled ML Kit OCR library adds via manifest merger — PocketLedger stays offline, OCR model ships in the APK.
+- ARM-only native libraries (dropped x86/x86_64 emulator ABIs) and resource shrinking to cut APK size.
+- Version code 5.
+
 ## 1.3.0
 
 - Receipt scanner: offline on-device OCR (bundled ML Kit Latin model) from camera, gallery or pasted text; parses shop, total, date, category and line items into a draft expense you check before saving. No CAMERA or INTERNET permission; camera copy deleted after scanning.

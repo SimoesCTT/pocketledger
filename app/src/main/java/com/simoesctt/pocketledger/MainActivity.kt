@@ -634,7 +634,7 @@ private fun SettingsScreen(currency: String, onCurrency: (String) -> Unit, onExp
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("About PocketLedger", fontWeight = FontWeight.SemiBold)
-                Text("Version 1.3.0 — receipt scanner, recurring, charts, invoicer, contracts", style = MaterialTheme.typography.bodySmall)
+                Text("Version 1.3.1 — receipt scanner, recurring, charts, invoicer, contracts", style = MaterialTheme.typography.bodySmall)
                 Text("Private by design · Offline-first · No account required", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

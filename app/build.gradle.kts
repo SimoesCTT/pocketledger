@@ -12,14 +12,18 @@ android {
         applicationId = "com.simoesctt.pocketledger"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            // ML Kit ships native OCR libs per ABI; phones are ARM. Dropping
+            // x86/x86_64 (emulators) roughly halves the APK size.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }

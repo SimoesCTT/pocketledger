@@ -2,7 +2,7 @@
 
 **Effective date: 16 December 2026**
 
-PocketLedger is an offline-first personal finance application. This policy describes the data handling of the source release identified as version 1.3.0.
+PocketLedger is an offline-first personal finance application. This policy describes the data handling of the source release identified as version 1.3.1.
 
 ## Information stored on your device
 
