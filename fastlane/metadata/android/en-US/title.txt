@@ -1,1 +1,1 @@
-PocketLedger
+PocketLedger: Offline Ledger

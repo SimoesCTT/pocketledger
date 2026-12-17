@@ -1,0 +1,1 @@
+Fix bottom navigation and business button text wrapping (single-line labels).

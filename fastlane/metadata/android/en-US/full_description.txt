@@ -1,18 +1,27 @@
-PocketLedger is a private, offline-first personal finance tracker for Android.
+PocketLedger is the offline ledger and invoicing app for freelancers, sole traders and one-person businesses — and for anyone who wants a private expense tracker with no account and no cloud.
 
-NEW in 1.3
-- Receipt scanner: photograph a receipt and on-device OCR fills in shop, total, date and category — no upload, no account
-- Recurring transactions: rent, subscriptions and salary post automatically when due
-- Charts: category donut, income vs expenses, daily spending
-- Business suite: clients, quotes, GST tax invoices, issue receipts, contracts
-- Export: monthly CSV, full JSON backup/restore, PDF monthly report
+No INTERNET permission. No account. No cloud. No ads. No trackers. Your ledger never leaves your phone: PocketLedger declares no INTERNET permission in its Android manifest, and the receipt-scanner OCR model ships inside the app, so everything works fully offline.
 
-Track income and expenses, set category budgets, and see where your money goes — monthly net, savings rate, average daily spend, largest expense, spending by category, six-month trend and all-time balance per account.
+FOR FREELANCERS AND SOLE TRADERS
+- Clients, quotations and quote-to-invoice conversion
+- GST tax invoices with line items, discount, tax-inclusive or tax-exclusive pricing, automatic numbering, due dates and overdue flagging (Singapore GST 9% default, adjustable)
+- Issue numbered receipts that record the income in your ledger
+- Contracts from a service-agreement template, exported as PDF
+- Outstanding and paid-this-month summary
 
-- No account, no cloud, no analytics, no ads, no trackers
-- No INTERNET permission — your ledger never leaves your phone
-- Local SQLite storage; CSV/JSON export-import with duplicate protection
+EVERYDAY MONEY
+- Income and expense tracking with monthly net, category budgets and over-budget warnings
+- Receipt scanner with offline OCR: photograph a receipt and on-device recognition fills in shop, total, date, category and line items — no upload, no CAMERA permission
+- Recurring transactions for rent, subscriptions and salary, posted automatically when due
+- Charts: category donut, income vs expenses, daily spending; savings rate and average daily spend
+- Search, filters and month-by-month history
+
+YOUR DATA, YOUR FILES
+- Local SQLite storage on your device only
+- CSV export/import with duplicate protection, full JSON backup/restore, PDF monthly report
+- PDF or text share for every invoice, quote, receipt and contract
 - Display currency: SGD, USD, EUR, GBP, AUD, INR, JPY
-- Search, filters, month-by-month history
 
-Your money, in focus. Private by design.
+One payment, no subscription. Your money, in focus. By SimoesCTT, Singapore.
+
+PocketLedger is a personal ledger and invoicer, not a bank aggregator or financial adviser. Display currency changes the symbol only; amounts are stored as entered and are not converted.

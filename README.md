@@ -1,6 +1,12 @@
 # PocketLedger
 
-**PocketLedger 1.3.1** is an offline-first personal finance tracker for Android. It is written in Kotlin with Jetpack Compose and stores ledger data in a local SQLite database. No account, cloud service, analytics SDK, advertising SDK, or network permission is required.
+**PocketLedger 1.3.2** is the offline ledger & invoicer for freelancers and sole traders — an offline-first personal finance and invoicing app for Android, written in Kotlin with Jetpack Compose, storing ledger data in a local SQLite database.
+
+**No INTERNET permission. No account. No cloud. No ads. No trackers. Your ledger never leaves your phone.**
+
+![PocketLedger demo](docs/assets/pocketledger-demo.gif)
+
+Landing page copy, search phrases and FAQ: [docs/LANDING.md](docs/LANDING.md) · [docs/index.html](docs/index.html) · Buy for US$4.99 on [Payhip](https://payhip.com/b/fpbvD) (one payment, no subscription).
 
 ## Included in this release
 
@@ -124,6 +130,11 @@ PocketLedger Source-Available Licence 1.0 — see [LICENSE](LICENSE). Individual
 - CSV import de-duplication with skipped-duplicate count.
 - Negative balances format correctly (e.g. -S$12.34).
 - Package renamed to `com.simoesctt.pocketledger`; version code 3.
+
+## 1.3.2 improvements
+
+- Fix bottom navigation and business button text wrapping (single-line labels).
+- Version code 6.
 
 ## 1.3.1 improvements
 
