@@ -1,5 +1,11 @@
 # PocketLedger
 
+
+<!-- payhip-funnel -->
+> **▶ Get PocketLedger ready to use:** [Buy on Payhip — instant download](https://payhip.com/b/fpbvD?utm_source=github&utm_medium=readme&utm_campaign=pocketledger) · Support: amexsimoes@gmail.com
+> Prefer building from source? This repo has you covered — see the install/build docs below.
+<!-- /payhip-funnel -->
+
 **PocketLedger 1.3.2** is the offline ledger & invoicer for freelancers and sole traders — an offline-first personal finance and invoicing app for Android, written in Kotlin with Jetpack Compose, storing ledger data in a local SQLite database.
 
 **No INTERNET permission. No account. No cloud. No ads. No trackers. Your ledger never leaves your phone.**
